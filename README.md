@@ -33,3 +33,11 @@ Perubahan ini menghubungkan halaman aktivasi/reset kartu NFC ke HERO Review V3 m
 ## Catatan privasi
 
 Jangan memasukkan PIN, token, API key, kredensial atau nomor telepon pelanggan dalam screenshot yang dibagikan. Secrets Cloudflare perlu dibatasi aksesnya. Kode akses V3 sebelumnya pernah dibagikan lewat chat dan tidak cocok untuk keamanan publik.
+
+## Alur terbaru (tanpa WhatsApp)
+
+- Form aktivasi berisi nama bisnis (terisi otomatis), direct Google Review Link (terisi otomatis), dan PIN.
+- Setelah aktivasi sukses, halaman menampilkan tautan **Buka Google Review**. Scan NFC/QR selanjutnya dengan `?c=KARTU001` akan mengarahkan langsung ke Google Review setelah data kartu dibaca dari backend.
+- Untuk melihat status kartu dan tombol mengubah tujuan, gunakan `?c=KARTU001&manage=1`; halaman reset tetap memerlukan PIN.
+- **Belum dipastikan kompatibel dengan Apps Script lama:** backend bisa saja masih mensyaratkan WhatsApp pada aksi `activate`. Backend perlu disesuaikan untuk menyimpan record tanpa WhatsApp dan memvalidasi tautan Google sebelum klaim aktivasi berfungsi penuh.
+- Jika hasil Google Places salah, jangan lakukan aktivasi. Verifikasi bisnis terlebih dahulu.
