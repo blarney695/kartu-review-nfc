@@ -20,6 +20,7 @@ jobs:
           node --check reset.js
           node --check place-picker.js
           node --check config.js
+          node --check cloudflare/hero-nfc-v4.worker.js
       - name: Verify HTML integration and rating flow
         run: |
           python3 - <<'PY'
