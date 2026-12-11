@@ -4,7 +4,7 @@ const matchId=s=>typeof s==='string'&&/^[A-Z0-9_-]{4,40}$/.test(s);
 const matchPlace=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{10,200}$/.test(s);
 const b64=bytes=>btoa(String.fromCharCode(...bytes));
 const from64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-async function hashPin(pin,salt){const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveBits']);return b64(new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:120000,hash:'SHA-256'},key,256)))}
+async function hashPin(pin,salt,pepper){const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin+'|'+pepper),'PBKDF2',false,['deriveBits']);return b64(new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:90000,hash:'SHA-256'},key,256)))}
 async function search(q,env){const day=new Date().toISOString().slice(0,10);const usage=await env.DB.prepare('INSERT INTO api_usage (day,count) VALUES (?,1) ON CONFLICT(day) DO UPDATE SET count=count+1 WHERE count<40').bind(day).run();if(usage.meta.changes!==1)throw Error('Kuota demo hari ini sudah habis.');const r=await fetch('https://places.googleapis.com/v1/places:autocomplete',{method:'POST',headers:{'Content-Type':'application/json','X-Goog-Api-Key':env.GOOGLE_MAPS_API_KEY,'X-Goog-FieldMask':'suggestions.placePrediction.placeId,suggestions.placePrediction.structuredFormat,suggestions.placePrediction.text'},body:JSON.stringify({input:q,languageCode:'id',regionCode:'ID',includeQueryPredictions:false})});const d=await r.json();if(!r.ok)throw Error('Places API '+(d.error?.status||r.status));return (d.suggestions||[]).map(x=>x.placePrediction).filter(p=>matchPlace(p?.placeId)).map(p=>({id:p.placeId,name:p.structuredFormat?.mainText?.text||p.text?.text||'',address:p.structuredFormat?.secondaryText?.text||''})).slice(0,8)}
 export default{async fetch(request,env){
 const u=new URL(request.url),id=(u.searchParams.get('c')||'').toUpperCase();
@@ -25,8 +25,8 @@ if(!matched)return json({error:'Lokasi tidak berhasil diverifikasi. Pilih ulang 
 const reviewUrl='https://search.google.com/local/writereview?placeid='+encodeURIComponent(data.placeId);
 if(u.pathname==='/api/activate'){
 if(!/^\d{4,8}$/.test(data.pin||''))return json({error:'PIN harus 4–8 angka.'},400);
-const salt=crypto.getRandomValues(new Uint8Array(16)),hashed=await hashPin(data.pin,salt);
-const result=await env.DB.prepare('UPDATE cards SET active=1,store_name=?,place_id=?,review_url=?,pin_salt=?,pin_hash=?,pin_iterations=120000,updated_at=CURRENT_TIMESTAMP WHERE id=? AND active=0').bind(data.name.trim(),data.placeId,reviewUrl,b64(salt),hashed,data.cardId).run();
+const salt=crypto.getRandomValues(new Uint8Array(16)),hashed=await hashPin(data.pin,salt,env.TEST_ACCESS_CODE);
+const result=await env.DB.prepare('UPDATE cards SET active=1,store_name=?,place_id=?,review_url=?,pin_salt=?,pin_hash=?,pin_iterations=90000,updated_at=CURRENT_TIMESTAMP WHERE id=? AND active=0').bind(data.name.trim(),data.placeId,reviewUrl,b64(salt),hashed,data.cardId).run();
 if(result.meta.changes!==1)return json({error:'Kode kartu tidak terdaftar atau sudah aktif.'},409);
 return json({ok:true,reviewUrl})}
 if(u.pathname==='/api/reset'){
@@ -34,10 +34,10 @@ const card=await env.DB.prepare('SELECT pin_salt,pin_hash,locked_until,failed_at
 if(!card)return json({error:'Kartu tidak tersedia.'},404);
 const now=Math.floor(Date.now()/1000);
 if(card.locked_until>now)return json({error:'PIN diblokir sementara. Coba lagi nanti.'},429);
-const hashed=typeof data.pin==='string'&&/^\d{4,8}$/.test(data.pin)?await hashPin(data.pin,from64(card.pin_salt)):'';
+const hashed=typeof data.pin==='string'&&/^\d{4,8}$/.test(data.pin)?await hashPin(data.pin,from64(card.pin_salt),env.TEST_ACCESS_CODE):'';
 if(hashed!==card.pin_hash){const attempts=(card.failed_attempts||0)+1;await env.DB.prepare('UPDATE cards SET failed_attempts=?,locked_until=? WHERE id=?').bind(attempts>=5?0:attempts,attempts>=5?now+900:0,data.cardId).run();return json({error:'PIN tidak cocok.'},403)}
 await env.DB.prepare('UPDATE cards SET store_name=?,place_id=?,review_url=?,failed_attempts=0,locked_until=0,updated_at=CURRENT_TIMESTAMP WHERE id=? AND active=1').bind(data.name.trim(),data.placeId,reviewUrl,data.cardId).run();
 return json({ok:true,reviewUrl})}
 return json({error:'Not found'},404)
-}catch(e){return json({error:e.message?.startsWith('Places API')?e.message:'Server gagal memproses permintaan.'},502)}
+}catch(e){console.error('HERO-NFC-API',e?.name||'unknown',e?.message||'unknown');return json({error:e.message?.startsWith('Places API')?e.message:e.message?.includes('Kuota demo')?e.message:'Gagal menyimpan data kartu. Coba lagi atau hubungi pengelola.'},502)}
 }}
