@@ -5,8 +5,6 @@
   const $ = (id) => document.getElementById(id);
   const modal = $("modal");
   let card;
-  let selectedRating;
-  const validWhatsapp = (value) => /^(?:62|0)8[0-9]{8,12}$/.test(String(value).replace(/[\\s+-]/g, ""));
   const validReviewUrl = (value) => { try { const u = new URL(value); return u.protocol === "https:" && ((u.hostname === "search.google.com" && u.pathname === "/local/writereview" && /^[A-Za-z0-9_-]{10,200}$/.test(u.searchParams.get("placeid") || "")) || (u.hostname === "g.page" && /^\/r\/[^/]+\/review\/?$/.test(u.pathname))); } catch { return false; } };
 
   function show(id) { $(id).hidden = false; }
@@ -29,13 +27,17 @@
     if (!data.ok) throw new Error(data.error || "Terjadi kesalahan.");
     return data;
   }
-  function waUrl(number, message) {
-    const normalized = number.replace(/[^0-9]/g, "").replace(/^0/, "62");
-    return "https://wa.me/" + normalized + "?text=" + encodeURIComponent(message);
-  }
   function renderReview() {
-    $("store-name").textContent = card.storeName;
+    if (!validReviewUrl(card.reviewUrl)) throw new Error("Tujuan review kartu tidak valid.");
+    // Activated cards send customers directly to Google's review form.
+    // Owner may use ?manage=1 to inspect and edit the card.
+    if (new URLSearchParams(location.search).get("manage") !== "1") {
+      window.location.replace(card.reviewUrl);
+      return;
+    }
+    $("store-name").textContent = card.storeName || "Kartu aktif";
     $("google-review-link").href = card.reviewUrl;
+    $("manage-card-link").href = "reset.html?c=" + encodeURIComponent(code);
     show("review");
   }
   function renderActivation() { $("activation-card-id").textContent = code; show("activation"); }
@@ -52,28 +54,16 @@
     const form = new FormData(event.currentTarget);
     const reviewUrl = form.get("reviewUrl").trim();
     if (!validReviewUrl(reviewUrl)) return popup("Link Google belum benar", "Tempel link HTTPS dari tombol Minta ulasan di Google Business Profile.");
-    if (!validWhatsapp(form.get("whatsapp"))) return popup("Nomor WhatsApp tidak valid", "Gunakan nomor seluler Indonesia aktif, misalnya 628123456789.");
     try {
-      await request("activate", { cardId: code, storeName: form.get("storeName").trim(), reviewUrl, whatsapp: form.get("whatsapp").trim(), pin: form.get("pin") });
+      await request("activate", { cardId: code, storeName: form.get("storeName").trim(), reviewUrl, pin: form.get("pin") });
       popup("Kartu aktif", "Kartu siap digunakan. Simpan PIN untuk perubahan di masa depan.");
-      setTimeout(() => location.reload(), 350);
+      event.currentTarget.reset();
+      $("activation").hidden = true;
+      const link = document.createElement("a");
+      link.href = reviewUrl; link.target = "_blank"; link.rel = "noopener"; link.className = "button-link primary";
+      link.textContent = "Buka Google Review";
+      $("activation").insertAdjacentElement("afterend", link);
     } catch (error) { popup("Aktivasi gagal", error.message); }
-  });
-  document.querySelectorAll("[data-rating]").forEach((button) => button.addEventListener("click", () => {
-    const rating = Number(button.dataset.rating);
-    selectedRating = rating;
-    document.querySelectorAll("[data-rating]").forEach((star) => star.classList.toggle("active", Number(star.dataset.rating) <= rating));
-    $("rating-copy").textContent = "Terima kasih atas penilaian Anda. Semua pengalaman boleh dibagikan di Google. Anda juga dapat mengirim masukan privat ke toko.";
-    $("private-feedback").hidden = false;
-    $("whatsapp-link").hidden = true;
-    show("feedback-actions");
-  }));
-  $("private-feedback").addEventListener("submit", (event) => {
-    event.preventDefault();
-    const message = $("feedback-message").value.trim();
-    if (!selectedRating || !message) return popup("Masukan belum diisi", "Tulis masukan Anda terlebih dahulu.");
-    const whatsappMessage = "*MASUKAN PELANGGAN (Rating " + selectedRating + "/5 Bintang)*\n\nMasukan: " + message;
-    window.location.assign(waUrl(card.whatsapp, whatsappMessage));
   });
   $("modal-close").addEventListener("click", () => modal.close());
   initialise();
