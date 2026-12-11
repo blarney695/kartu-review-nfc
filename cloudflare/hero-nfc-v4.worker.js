@@ -15,7 +15,7 @@ if(card?.active&&card.review_url&&/^https:\/\/search\.google\.com\/local\/writer
 if(u.pathname==='/')return new Response(PAGE,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store','x-robots-tag':'noindex,nofollow','content-security-policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'"}});
 if(!u.pathname.startsWith('/api/')||request.method!=='POST')return json({error:'Not found'},404);
 if(!env.TEST_ACCESS_CODE||request.headers.get('Authorization')!=='Bearer '+env.TEST_ACCESS_CODE)return json({error:'Kode akses demo tidak cocok.'},401);
-if(!env.DB||!env.GOOGLE_MAPS_API_KEY)return json({error:'Konfigurasi server belum lengkap.'},503);
+if(!env.DB||!env.GOOGLE_MAPS_API_KEY||!env.PIN_PEPPER)return json({error:'Konfigurasi server belum lengkap.'},503);
 let data;try{data=await request.json()}catch{return json({error:'Format permintaan salah.'},400)}
 try{
 if(u.pathname==='/api/search'){const q=data.q?.trim();if(typeof q!=='string'||q.length<3||q.length>100)return json({error:'Ketik 3–100 karakter.'},400);return json({items:await search(q,env)})}
@@ -25,7 +25,7 @@ if(!matched)return json({error:'Lokasi tidak berhasil diverifikasi. Pilih ulang 
 const reviewUrl='https://search.google.com/local/writereview?placeid='+encodeURIComponent(data.placeId);
 if(u.pathname==='/api/activate'){
 if(!/^\d{4,8}$/.test(data.pin||''))return json({error:'PIN harus 4–8 angka.'},400);
-const salt=crypto.getRandomValues(new Uint8Array(16)),hashed=await hashPin(data.pin,salt,env.TEST_ACCESS_CODE);
+const salt=crypto.getRandomValues(new Uint8Array(16)),hashed=await hashPin(data.pin,salt,env.PIN_PEPPER);
 const result=await env.DB.prepare('UPDATE cards SET active=1,store_name=?,place_id=?,review_url=?,pin_salt=?,pin_hash=?,pin_iterations=90000,updated_at=CURRENT_TIMESTAMP WHERE id=? AND active=0').bind(data.name.trim(),data.placeId,reviewUrl,b64(salt),hashed,data.cardId).run();
 if(result.meta.changes!==1)return json({error:'Kode kartu tidak terdaftar atau sudah aktif.'},409);
 return json({ok:true,reviewUrl})}
@@ -34,7 +34,7 @@ const card=await env.DB.prepare('SELECT pin_salt,pin_hash,locked_until,failed_at
 if(!card)return json({error:'Kartu tidak tersedia.'},404);
 const now=Math.floor(Date.now()/1000);
 if(card.locked_until>now)return json({error:'PIN diblokir sementara. Coba lagi nanti.'},429);
-const hashed=typeof data.pin==='string'&&/^\d{4,8}$/.test(data.pin)?await hashPin(data.pin,from64(card.pin_salt),env.TEST_ACCESS_CODE):'';
+const hashed=typeof data.pin==='string'&&/^\d{4,8}$/.test(data.pin)?await hashPin(data.pin,from64(card.pin_salt),env.PIN_PEPPER):'';
 if(hashed!==card.pin_hash){const attempts=(card.failed_attempts||0)+1;await env.DB.prepare('UPDATE cards SET failed_attempts=?,locked_until=? WHERE id=?').bind(attempts>=5?0:attempts,attempts>=5?now+900:0,data.cardId).run();return json({error:'PIN tidak cocok.'},403)}
 await env.DB.prepare('UPDATE cards SET store_name=?,place_id=?,review_url=?,failed_attempts=0,locked_until=0,updated_at=CURRENT_TIMESTAMP WHERE id=? AND active=1').bind(data.name.trim(),data.placeId,reviewUrl,data.cardId).run();
 return json({ok:true,reviewUrl})}
