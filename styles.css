@@ -28,3 +28,6 @@ code { font-size: .9em; }
 
 textarea { width: 100%; min-height: 112px; resize: vertical; border: 1px solid #c7c2d6; border-radius: 12px; padding: 13px; font: inherit; }
 textarea:focus { outline: 3px solid #d9ccff; border-color: #6750a4; }
+
+/* Native hidden state must override layout rules for conditional review screens. */
+[hidden] { display: none !important; }
