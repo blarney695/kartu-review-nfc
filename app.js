@@ -6,6 +6,7 @@
   const modal = $("modal");
   let card;
   let selectedRating;
+  const validWhatsapp = (value) => /^(?:62|0)8[0-9]{8,12}$/.test(String(value).replace(/[\\s+-]/g, ""));
   const validReviewUrl = (value) => { try { const u = new URL(value); return u.protocol === "https:" && ((u.hostname === "search.google.com" && u.pathname === "/local/writereview" && /^[A-Za-z0-9_-]{10,200}$/.test(u.searchParams.get("placeid") || "")) || (u.hostname === "g.page" && /^\/r\/[^/]+\/review\/?$/.test(u.pathname))); } catch { return false; } };
 
   function show(id) { $(id).hidden = false; }
@@ -51,6 +52,7 @@
     const form = new FormData(event.currentTarget);
     const reviewUrl = form.get("reviewUrl").trim();
     if (!validReviewUrl(reviewUrl)) return popup("Link Google belum benar", "Tempel link HTTPS dari tombol Minta ulasan di Google Business Profile.");
+    if (!validWhatsapp(form.get("whatsapp"))) return popup("Nomor WhatsApp tidak valid", "Gunakan nomor seluler Indonesia aktif, misalnya 628123456789.");
     try {
       await request("activate", { cardId: code, storeName: form.get("storeName").trim(), reviewUrl, whatsapp: form.get("whatsapp").trim(), pin: form.get("pin") });
       popup("Kartu aktif", "Kartu siap digunakan. Simpan PIN untuk perubahan di masa depan.");
