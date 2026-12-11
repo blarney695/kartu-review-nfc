@@ -1,0 +1,35 @@
+name: Validate NFC Review frontend
+on:
+  pull_request:
+    paths:
+      - 'index.html'
+      - 'reset.html'
+      - '*.js'
+      - '*.css'
+      - '.github/workflows/check.yml'
+  push:
+    branches: [main]
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check JavaScript syntax
+        run: |
+          node --check app.js
+          node --check reset.js
+          node --check place-picker.js
+          node --check config.js
+      - name: Verify HTML integration and rating flow
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          index=Path('index.html').read_text()
+          reset=Path('reset.html').read_text()
+          app=Path('app.js').read_text()
+          assert '<script src="place-picker.js"></script>' in index
+          assert '<script src="place-picker.js"></script>' in reset
+          assert 'if (rating >= 4)' not in app, 'Do not gate public reviews by star rating'
+          assert 'Gagal memeriksa kartu.' in app
+          print('Frontend checks passed')
+          PY
