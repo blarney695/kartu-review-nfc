@@ -41,3 +41,17 @@ Jangan memasukkan PIN, token, API key, kredensial atau nomor telepon pelanggan d
 - Untuk melihat status kartu dan tombol mengubah tujuan, gunakan `?c=KARTU001&manage=1`; halaman reset tetap memerlukan PIN.
 - **Belum dipastikan kompatibel dengan Apps Script lama:** backend bisa saja masih mensyaratkan WhatsApp pada aksi `activate`. Backend perlu disesuaikan untuk menyimpan record tanpa WhatsApp dan memvalidasi tautan Google sebelum klaim aktivasi berfungsi penuh.
 - Jika hasil Google Places salah, jangan lakukan aktivasi. Verifikasi bisnis terlebih dahulu.
+
+## V4 — prototipe mandiri aktif di Cloudflare
+
+URL pengujian: https://hero-review-v2.blarney695-qr.workers.dev/?c=KARTUTEST1500
+
+- Source Worker: `cloudflare/hero-nfc-v4.worker.js`; schema: `cloudflare/schema.sql`.
+- Database D1: `hero-nfc-v4`, terpisah dari Google Apps Script lama. Tidak ada migrasi kartu lama.
+- Aktivasi baru hanya menerima kode kartu yang telah diprovisikan; demo memuat `KARTUTEST1500`.
+- Input aktivasi hanya nama tempat (Google Places autocomplete) dan PIN 4–8 digit. Tanpa WhatsApp dan tanpa layar rating perantara.
+- Setelah kartu aktif, kunjungan `/?c=KARTUTEST1500` mengembalikan redirect HTTP 302 ke Google Review. Untuk ubah tujuan gunakan `/?c=KARTUTEST1500&manage=1` dan PIN lama.
+- PIN tidak disimpan plaintext: PBKDF2-SHA256 120.000 iterasi + salt acak. Lima PIN salah mengunci reset selama 15 menit.
+- Google Places Demo Key dipanggil server-side. Batas aplikasi 40 lookup per hari UTC yang meliputi autocomplete serta verifikasi saat aktivasi dan reset. Bukan jaminan batas penagihan dari Google.
+- Akses demo memakai Secret TEST_ACCESS_CODE; pengujian tertutup, tidak ditujukan untuk publik. Kode akses yang pernah dibagikan di chat harus dirotasi sebelum penggunaan eksternal.
+- Pengujian live end-to-end belum terverifikasi. Jangan menggunakan kartu fisik pelanggan atau menggabungkan kode legacy GitHub ke main sebelum audit serta tes.
